@@ -117,7 +117,9 @@ export function step(p, elevator, dt, world) {
     p.stallTimer += dt;
     events.stallWarn = true;
     p.vy -= 6.5 * dt * (v < FLIGHT.stallSpeed ? 2.2 : 1);
-    p.pitch -= 0.55 * dt; // the nose drops
+    // The nose drops, but only after a short grace window so a fresh stall
+    // gives the pilot a beat to lower the aoa before the wing bites down.
+    if (p.stallTimer > 0.6) p.pitch -= 0.4 * dt;
   } else {
     p.stallTimer = Math.max(0, p.stallTimer - dt * 2);
   }

@@ -52,8 +52,12 @@ export function render(ctx, cam, world) {
 
 function drawSky(ctx, cam, v) {
   const g = ctx.createLinearGradient(0, 0, 0, v.height);
+  // Seven stops keep the golden-hour ramp smooth; the extra blends kill the
+  // banding the old five-stop gradient showed across the mid sky.
   g.addColorStop(0, SKY.top);
+  g.addColorStop(0.26, '#52496e');
   g.addColorStop(0.52, SKY.mid);
+  g.addColorStop(0.63, '#b1746a');
   g.addColorStop(0.74, SKY.horizon);
   g.addColorStop(0.82, SKY.haze);
   g.addColorStop(1, SKY.sea);
@@ -232,20 +236,22 @@ function drawStrips(ctx, cam, v) {
 
 function drawMissionArt(ctx, cam, world) {
   const m = world.mission;
-  // Rings: two concentric hoops, a gate in the sky.
+  // Rings: two concentric hoops, a gate in the sky. Drawn 15% larger than the
+  // physical gate so they read clearly against the valley backdrop.
   for (const r of m.rings) {
     const s = w2s(cam, r.x, r.y);
     if (s.x < -60 || s.x > cam.view.width + 60) continue;
+    const R = r.r * cam.scale * 1.15;
     const passed = r.passed;
     ctx.strokeStyle = passed ? 'rgba(124,227,139,0.75)' : 'rgba(255,181,77,0.95)';
     ctx.lineWidth = 3.4;
     ctx.beginPath();
-    ctx.ellipse(s.x, s.y, r.r * cam.scale * 0.35, r.r * cam.scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(s.x, s.y, R * 0.35, R, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.strokeStyle = passed ? 'rgba(124,227,139,0.28)' : 'rgba(255,181,77,0.38)';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.ellipse(s.x, s.y, r.r * cam.scale * 0.28, r.r * cam.scale * 0.82, 0, 0, Math.PI * 2);
+    ctx.ellipse(s.x, s.y, R * 0.28, R * 0.82, 0, 0, Math.PI * 2);
     ctx.stroke();
     if (!passed) {
       // A number above each ring: the order to take them.
@@ -253,7 +259,7 @@ function drawMissionArt(ctx, cam, world) {
       ctx.fillStyle = 'rgba(255,181,77,0.85)';
       ctx.font = '11px ui-monospace, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(String(idx), s.x, s.y - r.r * cam.scale - 8);
+      ctx.fillText(String(idx), s.x, s.y - R - 8);
     }
   }
   // Drop target marker.

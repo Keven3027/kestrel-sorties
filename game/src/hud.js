@@ -198,6 +198,18 @@ export function drawHud(ctx, view, plane, mission, clock) {
     lx -= 84;
   }
 
+  // -- Takeoff hint for a fresh pilot: on the ground, power on, not yet at
+  // rotation speed. A gentle pulse so it catches the eye without shouting.
+  if (plane.onGround && plane.throttle > 0.25 && speed < FLIGHT.rotateSpeed) {
+    ctx.save();
+    ctx.globalAlpha = 0.7 + 0.3 * Math.sin(clock * 4);
+    ctx.fillStyle = AMBER;
+    ctx.font = 'bold 15px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`FULL THROTTLE — PULL BACK AT ${Math.round(FLIGHT.rotateSpeed)} M/S`, W / 2, H * 0.56);
+    ctx.restore();
+  }
+
   // -- Camera mode + hints, very bottom.
   ctx.fillStyle = AMBER_DIM;
   ctx.font = '10px ui-monospace, monospace';
