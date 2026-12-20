@@ -1,7 +1,8 @@
-// The screenshot scenes behind ?shot=title|play|landing|end. Each one drives the
-// real rules forward from a fresh sortie for a fixed number of steps, flown by a
-// small autopilot that chases the next ring or glides an approach, so every
-// frame is what an honest sortie looks like and the same seed gives the same frame.
+// The screenshot scenes behind ?shot=title|play|cockpit|landing|end. Each one
+// drives the real rules forward from a fresh sortie for a fixed number of
+// steps, flown by a small autopilot, so every frame is what an honest sortie
+// looks like and the same seed gives the same frame. No scene paints anything
+// itself: they only position the world and let World.draw do the work.
 
 import { STEP, SCREENS, FIELD } from './config.js';
 import { groundAt } from './terrain.js';
@@ -12,10 +13,24 @@ const PLAY_SECONDS = 34;
 const LANDING_SECONDS = 58;
 const END_SECONDS = 6;
 
-// Chase the next unpassed ring: pitch toward the height band, hold cruise power.
+// ---- Autopilots --------------------------------------------------------------
+//
+// All three are built around the same speed discipline: below the white band
+// the priority is energy (nose down, power up), above it the priority is the
+// flight path. Elevator return is clamped to [-1, 1] before it reaches the
+// physics step; throttle is written straight onto world.throttleHand.
+
+// Cruise to the rings. The three speed bands shape the elevator authority:
+//   below 36 m/s — near-stall recovery: level or dive (the ground floor decides
+//     how much dive is safe), never trade height for nothing;
+//   36–44 m/s — gentle nose-down to accelerate, no chasing of the ring line;
+//   above 44 m/s — normal pursuit: pitch toward the ring, capped while still
+//     slow (58) and floor-checked against the terrain ahead.
 function ringAutopilot(world) {
   const p = world.plane;
   const m = world.mission;
+  // First unpassed ring ahead; fall back to the last ring so the return leg
+  // still aims somewhere sensible.
   let target = null;
   for (const r of m.rings) {
     if (!r.passed && r.x > p.x) { target = r; break; }
@@ -50,10 +65,14 @@ function ringAutopilot(world) {
   return Math.max(-1, Math.min(1, elev));
 }
 
-// Glide the approach to the nearest strip: aim just above the tarmac, bleed speed.
+// Glide the approach to the nearest strip. Three speed bands again, in the
+// opposite order from cruise: fast and high bleeds with idle (0.22–0.4),
+// 38–52 m/s rides the glide slope, below 38 m/s the recovery ladder takes
+// over — same rule as cruise, because a slow approach dives first too.
 function approachAutopilot(world) {
   const p = world.plane;
   const m = world.mission;
+  // The strips the freight sorties end on, in x order matching mission id.
   const strip = m.id === 1 ? { start: 9200, end: 10100 } : { start: 17200, end: 18100 };
   const v = airspeed(p);
   const agl = p.y - groundAt(p.x);
@@ -82,7 +101,10 @@ function approachAutopilot(world) {
   return Math.max(-1, Math.min(1, elev));
 }
 
-// Ground roll to a clean climb-out: rotate at speed, then hold a gentle nose.
+// Ground roll to a clean climb-out. Speed bands: rotate at 38 (the physics
+// step refuses earlier), hold 0.1 pitch under 60 m/s so the climb stays
+// shallow while slow, then level to accelerate until 130 m of height buys
+// back freedom before the ring pilot takes over.
 function takeoffAutopilot(world) {
   const p = world.plane;
   world.throttleHand = 1;
@@ -96,6 +118,10 @@ function takeoffAutopilot(world) {
   return p.vx > 38 ? 0.7 : 0;
 }
 
+// ---- Scene runners -----------------------------------------------------------
+
+// Advance the world `seconds` of fixed steps through `pilot`, stopping early
+// if the rules leave PLAY (crash or verdict) so the frame stays honest.
 function runFor(world, seconds, pilot) {
   const n = Math.round(seconds / STEP);
   for (let i = 0; i < n; i += 1) {
@@ -104,55 +130,78 @@ function runFor(world, seconds, pilot) {
   }
 }
 
-export function stageShot(name, world, seed) {
-  // Fresh sortie in the flight office.
+// Every scene starts from the same fresh sortie in the flight office.
+function freshSortie(world) {
   world.missionIndex = 0;
   world.resetRun(true);
   world.screen = SCREENS.PLAY;
   world.clock = 0;
   world._lastProgress = undefined;
   world.cockpit = false;
+}
 
-  if (name === 'landing') {
-    // The touchdown roll: wheels on strip two, brakes on, dust behind. The
-    // world rules run forward from exactly that state, so the frame is honest.
-    world.missionIndex = 1;
-    world.resetRun(true);
-    world.screen = SCREENS.PLAY;
-    world.clock = 0;
-    world._lastProgress = undefined;
-    const p = world.plane;
-    p.x = 9260; p.y = groundAt(9260) + 1.4;
-    p.vx = 34; p.vy = 0; p.pitch = 0; p.onGround = true;
-    p.groundedTime = 0.2;
-    world.throttleHand = 0.0;
-    world.braking = true;
-    runFor(world, 5, () => 0);
-    world.braking = false;
-    return { screen: world.screen, seed };
-  }
-  if (name === 'play') {
-    // Roll, rotate, and thread the first rings of the valley run.
-    runFor(world, 26, takeoffAutopilot);
-    runFor(world, PLAY_SECONDS, ringAutopilot);
-    world.cockpit = false;
-    return { screen: world.screen, seed };
-  }
-  if (name === 'cockpit') {
-    // The instrument view mid-mission.
-    runFor(world, 6, () => { world.throttleHand = 1; return -0.4; });
-    runFor(world, 26, ringAutopilot);
-    world.cockpit = true;
-    return { screen: world.screen, seed };
-  }
-  if (name === 'end') {
-    // Fly the whole sortie out to a verdict screen (crash or landing).
-    runFor(world, 18, () => { world.throttleHand = 1; return 0.35; });
-    runFor(world, 120, ringAutopilot);
-    return { screen: world.screen, seed };
-  }
-  // Default: the title card over a parked plane at golden hour.
+// One scene function per ?shot= value, table-dispatched by stageShot.
+const SCENES = {
+  play: scenePlay,
+  cockpit: sceneCockpit,
+  landing: sceneLanding,
+  end: sceneEnd,
+  title: sceneTitle,
+};
+
+// Roll, rotate, and thread the first rings of the valley run.
+function scenePlay(world, seed) {
+  runFor(world, 26, takeoffAutopilot);
+  runFor(world, PLAY_SECONDS, ringAutopilot);
+  world.cockpit = false;
+  return { screen: world.screen, seed };
+}
+
+// The instrument view mid-mission: a short full-power climb to gain the
+// height the cockpit framing wants, then cruise on the ring autopilot.
+function sceneCockpit(world, seed) {
+  runFor(world, 6, () => { world.throttleHand = 1; return -0.4; });
+  runFor(world, 26, ringAutopilot);
+  world.cockpit = true;
+  return { screen: world.screen, seed };
+}
+
+// The touchdown roll: wheels on strip two, brakes on, dust behind. The world
+// rules run forward from exactly that state, so the frame is honest.
+function sceneLanding(world, seed) {
+  world.missionIndex = 1;
+  world.resetRun(true);
+  world.screen = SCREENS.PLAY;
+  world.clock = 0;
+  world._lastProgress = undefined;
+  const p = world.plane;
+  p.x = 9260; p.y = groundAt(9260) + 1.4;
+  p.vx = 34; p.vy = 0; p.pitch = 0; p.onGround = true;
+  p.groundedTime = 0.2;
+  world.throttleHand = 0.0;
+  world.braking = true;
+  runFor(world, 5, () => 0);
+  world.braking = false;
+  return { screen: world.screen, seed };
+}
+
+// Fly the whole sortie out to a verdict screen (crash or landing).
+function sceneEnd(world, seed) {
+  runFor(world, 18, () => { world.throttleHand = 1; return 0.35; });
+  runFor(world, 120, ringAutopilot);
+  return { screen: world.screen, seed };
+}
+
+// The title card over a parked plane at golden hour; only the clock ticks so
+// the scene stays still apart from whatever drifts with time.
+function sceneTitle(world, seed) {
   world.screen = SCREENS.TITLE;
   for (let i = 0; i < TITLE_SECONDS / STEP; i += 1) { world.clock += STEP; }
   return { screen: SCREENS.TITLE, seed };
+}
+
+export function stageShot(name, world, seed) {
+  freshSortie(world);
+  const scene = SCENES[name] || sceneTitle;
+  return scene(world, seed);
 }

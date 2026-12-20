@@ -1,7 +1,16 @@
-// The instrument panel: round airspeed and altitude gauges, a heading tape,
-// throttle and fuel bars, vertical speed and a warning lamp row — drawn to read
-// like a bush plane's six-pack in golden light, amber characters on smoked
-// glass. The panel is the same in both cameras; the cockpit adds the pitch ladder.
+// The instrument panel. Amber characters on smoked glass, drawn to read like a
+// bush plane's six-pack in golden light:
+//
+//   heading tape  — top centre, the course the nose is pointing
+//   airspeed      — bottom left round gauge, knots of indicated speed
+//   altimeter     — bottom right round gauge, height above the sea datum
+//   V/S and G     — right stack, climb/sink rate and wing loading
+//   THR and FUEL  — left stack, lever position and tank remaining
+//   AIRFRAME      — bottom centre strip, structural damage
+//   lamps         — top right, STALL / FUEL / DMG / OVERSPD / TERRAIN warnings
+//
+// The panel is the same in both cameras; drawCockpit adds the pitch ladder on
+// top when the pilot is inboard.
 
 import { FLIGHT } from './config.js';
 
@@ -13,17 +22,34 @@ const GREEN = '#7ce38b';
 const RED = '#ff6a5e';
 const WHITE = '#f2e9d8';
 const NEEDLE = '#ff8f3d';
+// The warm bronze trim that frames every instrument.
+const TRIM = '#3a3428';
 
+// Shared instrument housing: outer glass slab with a bronze trim line and an
+// inner face where the marks go. Both the round gauges and the bar stacks sit
+// in exactly this frame so the panel looks like one factory unit.
+function panelFrame(ctx, x, y, w, h, inset) {
+  ctx.fillStyle = GLASS;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = TRIM;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x, y, w, h);
+  ctx.fillStyle = FACE;
+  ctx.fillRect(x + inset, y + inset, w - inset * 2, h - inset * 2);
+}
+
+// A round dial (airspeed / altimeter). Sweep runs from 210° to -30° — aviation
+// style, low on the left, high on the right — with a red arc past the redline.
 function roundGauge(ctx, cx, cy, r, label, value, vmin, vmax, unit, redline) {
   ctx.save();
-  // Bezel and glass
+  // Bezel and glass: the frame is a circle, so draw it directly rather than
+  // through panelFrame, which is rectangular.
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.fillStyle = GLASS; ctx.fill();
-  ctx.lineWidth = 3; ctx.strokeStyle = '#3a3428'; ctx.stroke();
+  ctx.lineWidth = 3; ctx.strokeStyle = TRIM; ctx.stroke();
   ctx.beginPath(); ctx.arc(cx, cy, r - 5, 0, Math.PI * 2);
   ctx.fillStyle = FACE; ctx.fill();
 
-  // Scale from 210° to -30° (aviation style: low on the left, high on the right).
   const a0 = Math.PI * 1.17, a1 = Math.PI * -0.17;
   const ticks = 10;
   ctx.lineWidth = 1.4;
@@ -40,12 +66,12 @@ function roundGauge(ctx, cx, cy, r, label, value, vmin, vmax, unit, redline) {
     if (big) {
       const val = vmin + (vmax - vmin) * t;
       ctx.fillStyle = AMBER_DIM;
-      ctx.font = `9px ui-monospace, monospace`;
+      ctx.font = '9px ui-monospace, monospace';
       ctx.textAlign = 'center';
       ctx.fillText(String(Math.round(val)), cx + Math.cos(ang) * (r - 24), cy - Math.sin(ang) * (r - 24) + 3);
     }
   }
-  // Red arc if the gauge has a redline.
+  // Red arc if the gauge has a redline (Vne on the airspeed, none on ALT).
   if (redline !== undefined) {
     const t = (redline - vmin) / (vmax - vmin);
     if (t > 0 && t <= 1) {
@@ -56,7 +82,7 @@ function roundGauge(ctx, cx, cy, r, label, value, vmin, vmax, unit, redline) {
     }
   }
 
-  // Needle.
+  // Needle, drawn from a small counterweight tail through the hub.
   const tv = Math.max(0, Math.min(1, (value - vmin) / (vmax - vmin)));
   const ang = a0 + (a1 - a0) * tv;
   ctx.strokeStyle = NEEDLE; ctx.lineWidth = 2.6;
@@ -67,28 +93,25 @@ function roundGauge(ctx, cx, cy, r, label, value, vmin, vmax, unit, redline) {
   ctx.beginPath(); ctx.arc(cx, cy, 3.4, 0, Math.PI * 2);
   ctx.fillStyle = '#2a2620'; ctx.fill(); ctx.strokeStyle = '#584d38'; ctx.lineWidth = 1; ctx.stroke();
 
-  // Label.
+  // Label and the digital readout under the hub.
   ctx.fillStyle = AMBER;
-  ctx.font = `bold 10px ui-monospace, monospace`;
+  ctx.font = 'bold 10px ui-monospace, monospace';
   ctx.textAlign = 'center';
   ctx.fillText(label, cx, cy + r * 0.52);
   ctx.fillStyle = WHITE;
-  ctx.font = `bold 12px ui-monospace, monospace`;
+  ctx.font = 'bold 12px ui-monospace, monospace';
   ctx.fillText(`${Math.round(value)}${unit || ''}`, cx, cy + r * 0.34);
   ctx.restore();
 }
 
+// A vertical bar instrument (throttle / fuel / V-S / G / airframe). `frac` is
+// the filled fraction; quarter ticks give the eye a coarse scale without
+// cluttering the narrow column.
 function bar(ctx, x, y, w, h, frac, label, value, color) {
   ctx.save();
-  ctx.fillStyle = GLASS;
-  ctx.fillRect(x - 4, y - 4, w + 8, h + 8);
-  ctx.strokeStyle = '#3a3428'; ctx.lineWidth = 2;
-  ctx.strokeRect(x - 4, y - 4, w + 8, h + 8);
-  ctx.fillStyle = FACE;
-  ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+  panelFrame(ctx, x - 4, y - 4, w + 8, h + 8, 2);
   ctx.fillStyle = color || AMBER;
   ctx.fillRect(x, y + h * (1 - frac), w, h * frac);
-  // Tick marks
   ctx.strokeStyle = 'rgba(0,0,0,0.45)';
   for (let i = 1; i < 4; i += 1) {
     const yy = y + (h * i) / 4;
@@ -104,25 +127,19 @@ function bar(ctx, x, y, w, h, frac, label, value, color) {
   ctx.restore();
 }
 
-export function drawHud(ctx, view, plane, mission, clock) {
-  const W = view.width, H = view.height;
-  const speed = Math.hypot(plane.vx, plane.vy);
-  const alt = plane.y - 0; // metres above sea datum
-  const agl = plane.y - (plane.groundRef || 0);
-  const vs = plane.vy;
-  const heading = ((Math.atan2(plane.vy, plane.vx) * 180 / Math.PI + 360) % 360);
-  const course = Math.round((plane.vx >= 0 ? 90 + plane.pitch * 57 : 270) % 360);
+// ---- Panel sections, in the order drawHud paints them ------------------------
 
-  ctx.save();
-  ctx.font = '11px ui-monospace, monospace';
-
-  // -- Heading tape, top centre.
+// Heading tape: a sliding compass strip above a fixed lubber arrow, driven by
+// course. The 60° span majors every 30°; the degree under the arrow reads out
+// beneath the tape.
+function drawTape(ctx, view, course) {
+  const W = view.width;
   const tapeW = 340, tapeX = W / 2 - tapeW / 2, tapeY = 26;
   ctx.fillStyle = GLASS;
   ctx.fillRect(tapeX, tapeY - 12, tapeW, 40);
-  ctx.strokeStyle = '#3a3428'; ctx.lineWidth = 1.6;
+  ctx.strokeStyle = TRIM; ctx.lineWidth = 1.6;
   ctx.strokeRect(tapeX, tapeY - 12, tapeW, 40);
-  const deg = ((plane.pitch * 57.3) % 30 + 30) % 30;
+  const deg = ((view.tapePhase || 0) % 30 + 30) % 30;
   const span = 60;
   for (let d = -span / 2; d <= span / 2; d += 5) {
     const rel = d + deg;
@@ -147,40 +164,31 @@ export function drawHud(ctx, view, plane, mission, clock) {
   ctx.fillStyle = WHITE;
   ctx.font = 'bold 11px ui-monospace, monospace';
   ctx.fillText(`HDG ${String(Math.round(course)).padStart(3, '0')}°`, W / 2, tapeY + 52);
+}
 
-  // -- Gauges, bottom corners.
+function drawGauges(ctx, view, plane, speed, alt) {
+  const H = view.height, W = view.width;
   roundGauge(ctx, 96, H - 118, 62, 'AIRSPD', speed, 0, 140, '', FLIGHT.vne);
   roundGauge(ctx, W - 96, H - 118, 62, 'ALT', alt, 0, 1200, 'm');
+}
 
-  // -- Vertical speed and G, right stack above the altimeter.
+// The two vertical stacks flanking the gauges: engine and tank on the left,
+// climb rate and wing loading on the right.
+function drawStacks(ctx, view, plane, vs) {
+  const H = view.height, W = view.width;
   bar(ctx, W - 178, H - 238, 26, 64, Math.max(0, Math.min(1, (vs + 20) / 40)), 'V/S', `${vs >= 0 ? '+' : ''}${Math.round(vs)}`, vs < -8 ? RED : GREEN);
   bar(ctx, W - 138, H - 238, 26, 64, Math.min(1, plane.gForce / 5), 'G', plane.gForce.toFixed(1), plane.gForce > 4.5 ? RED : AMBER);
-
-  // -- Throttle and fuel, left stack above the airspeed gauge.
   bar(ctx, 52, H - 238, 26, 64, plane.throttle, 'THR', `${Math.round(plane.throttle * 100)}%`, AMBER);
   bar(ctx, 92, H - 238, 26, 64, plane.fuel / FLIGHT.fuelCapacity, 'FUEL', `${Math.round(plane.fuel)}`, plane.fuel < 18 ? RED : GREEN);
-
-  // -- Airframe damage strip under the heading tape.
+  // Airframe damage strip under the heading tape, centred at the bottom.
   const dx = W / 2 - 110, dy = H - 46, dw = 220;
   bar(ctx, dx, dy, dw, 10, plane.damage / 100, 'AIRFRAME', plane.damage < 1 ? 'OK' : `${Math.round(plane.damage)}%`, plane.damage > 40 ? RED : plane.damage > 15 ? '#ffca66' : GREEN);
+}
 
-  // -- Mission tracker, top left.
-  const prog = view.missionProgress || { done: 0, total: 1, label: '' };
-  ctx.textAlign = 'left';
-  ctx.fillStyle = GLASS;
-  ctx.fillRect(22, 22, 268, 76);
-  ctx.strokeStyle = '#3a3428'; ctx.strokeRect(22, 22, 268, 76);
-  ctx.fillStyle = AMBER;
-  ctx.font = 'bold 12px ui-monospace, monospace';
-  ctx.fillText(mission ? mission.name : '', 34, 42);
-  ctx.fillStyle = WHITE;
-  ctx.font = '11px ui-monospace, monospace';
-  ctx.fillText(prog.label, 34, 60);
-  ctx.fillStyle = AMBER_DIM;
-  const remain = Math.max(0, (mission ? mission.timeLimit : 0) - clock);
-  ctx.fillText(`T-${Math.floor(remain / 60)}:${String(Math.floor(remain % 60)).padStart(2, '0')}   WIND ${view.windLabel || 'CALM'}`, 34, 78);
-
-  // -- Warning lamps, top right.
+// Warning lamps, right-aligned from the top-right corner inward. Only lit
+// lamps draw, so the row is short in normal flight.
+function drawLamps(ctx, view, plane, speed, agl, vs) {
+  const W = view.width;
   const lamps = [
     { on: plane.stalled, text: 'STALL', color: RED },
     { on: plane.fuel < 15, text: 'FUEL', color: '#ffca66' },
@@ -197,8 +205,46 @@ export function drawHud(ctx, view, plane, mission, clock) {
     ctx.fillText(`▸ ${lamp.text}`, lx, 64);
     lx -= 84;
   }
+}
 
-  // -- Takeoff hint for a fresh pilot: on the ground, power on, not yet at
+// Mission tracker, top left: sortie name, progress line, and the countdown.
+function drawTracker(ctx, view, mission, clock) {
+  const prog = view.missionProgress || { done: 0, total: 1, label: '' };
+  ctx.textAlign = 'left';
+  ctx.fillStyle = GLASS;
+  ctx.fillRect(22, 22, 268, 76);
+  ctx.strokeStyle = TRIM; ctx.strokeRect(22, 22, 268, 76);
+  ctx.fillStyle = AMBER;
+  ctx.font = 'bold 12px ui-monospace, monospace';
+  ctx.fillText(mission ? mission.name : '', 34, 42);
+  ctx.fillStyle = WHITE;
+  ctx.font = '11px ui-monospace, monospace';
+  ctx.fillText(prog.label, 34, 60);
+  ctx.fillStyle = AMBER_DIM;
+  const remain = Math.max(0, (mission ? mission.timeLimit : 0) - clock);
+  ctx.fillText(`T-${Math.floor(remain / 60)}:${String(Math.floor(remain % 60)).padStart(2, '0')}   WIND ${view.windLabel || 'CALM'}`, 34, 78);
+}
+
+export function drawHud(ctx, view, plane, mission, clock) {
+  const W = view.width, H = view.height;
+  const speed = Math.hypot(plane.vx, plane.vy);
+  const alt = plane.y - 0; // metres above sea datum
+  const agl = plane.y - (plane.groundRef || 0);
+  const vs = plane.vy;
+  // Heading here is the flight-path azimuth; the tape's fine phase comes from
+  // pitch so the strip slides smoothly between majors.
+  const heading = ((Math.atan2(plane.vy, plane.vx) * 180 / Math.PI + 360) % 360);
+  const course = Math.round((plane.vx >= 0 ? 90 + plane.pitch * 57 : 270) % 360);
+
+  ctx.save();
+  ctx.font = '11px ui-monospace, monospace';
+  drawTracker(ctx, view, mission, clock);
+  drawTape(ctx, { ...view, tapePhase: plane.pitch * 57.3 }, course);
+  drawStacks(ctx, view, plane, vs);
+  drawGauges(ctx, view, plane, speed, alt);
+  drawLamps(ctx, view, plane, speed, agl, vs);
+
+  // Takeoff hint for a fresh pilot: on the ground, power on, not yet at
   // rotation speed. A gentle pulse so it catches the eye without shouting.
   if (plane.onGround && plane.throttle > 0.25 && speed < FLIGHT.rotateSpeed) {
     ctx.save();
@@ -210,7 +256,7 @@ export function drawHud(ctx, view, plane, mission, clock) {
     ctx.restore();
   }
 
-  // -- Camera mode + hints, very bottom.
+  // Camera mode + hints, very bottom.
   ctx.fillStyle = AMBER_DIM;
   ctx.font = '10px ui-monospace, monospace';
   ctx.textAlign = 'center';
@@ -234,7 +280,9 @@ export function drawCockpit(ctx, view, plane) {
   ctx.beginPath();
   ctx.moveTo(W, H); ctx.lineTo(W - c * 2.2, H); ctx.lineTo(W, H - c * 1.3); ctx.fill();
 
-  // Pitch ladder centred on the flight path.
+  // Pitch ladder centred on the flight path: each rung is 10°, zero is the
+  // widest, and the ladder slides with the difference between where the nose
+  // points and where the plane actually travels.
   const fpaDeg = Math.atan2(plane.vy, Math.abs(plane.vx)) * 57.3;
   const pitchDeg = plane.pitch * 57.3;
   const cy = H * 0.44;

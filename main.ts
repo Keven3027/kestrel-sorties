@@ -1,10 +1,16 @@
-// Kestrel Sorties — a bush-flying evening over three valleys. The game is this
-// directory's game/ folder: plain static files a desktop browser loads offline
-// (game/index.html and its ES modules, canvas-drawn, WebAudio-synthesised sound,
-// no library and no network request). This program hands it in: it copies game/
-// and screenshots/ from beside this file to /output and writes
-// /output/dossier.json, the summary the judge reads, with the vendored
-// make.fun library. Outside the grader, MAKEFUN_OUTPUT_DIR stands in for /output:
+// Kestrel Sorties — a bush-flying evening over three valleys.
+//
+// This entry delivers three things, and this file assembles them:
+//   game/        — the whole game as plain static files (game/index.html plus
+//                  its ES modules under game/src/): canvas-drawn, WebAudio-
+//                  synthesised sound, no library and no network request. A
+//                  desktop browser loads it offline.
+//   screenshots/ — up to four PNG/JPEG stills, the first by name the cover.
+//   dossier.json — the summary the judge reads, built from the two above with
+//                  the vendored make.fun library and checked against the
+//                  scorer's caps (see `caps` below).
+//
+// Outside the grader, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 
