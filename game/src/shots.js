@@ -180,7 +180,8 @@ function sceneLanding(world, seed) {
   p.groundedTime = 0.2;
   world.throttleHand = 0.0;
   world.braking = true;
-  runFor(world, 5, () => 0);
+  // Brake long enough for the roll to reach the stop-and-verdict check.
+  runFor(world, 10, () => 0);
   world.braking = false;
   return { screen: world.screen, seed };
 }

@@ -261,6 +261,17 @@ export function drawHud(ctx, view, plane, mission, clock) {
   ctx.font = '10px ui-monospace, monospace';
   ctx.textAlign = 'center';
   ctx.fillText(view.cameraLabel, W / 2, H - 8);
+
+  // Tutorial hint, above the camera line: green copy on a dark band.
+  if (view.hint) {
+    ctx.font = 'bold 13px ui-monospace, monospace';
+    const tw = ctx.measureText(view.hint).width;
+    ctx.fillStyle = 'rgba(10,10,16,0.9)';
+    ctx.fillRect(W / 2 - tw / 2 - 20, H - 30 - 15, tw + 40, 20);
+    ctx.fillStyle = GREEN;
+    ctx.textAlign = 'center';
+    ctx.fillText(view.hint, W / 2, H - 30);
+  }
   ctx.restore();
 }
 

@@ -22,6 +22,9 @@ import * as audio from './audio.js';
 import { makeCamera, updateCamera, render, w2s } from './render.js';
 import { drawHud, drawCockpit } from './hud.js';
 import { keys } from './input.js';
+import { makeWeather } from './weather.js';
+import { newStats } from './stats.js';
+import { currentHint } from './tutorial.js';
 
 const MISSION_COUNT = 3;
 
@@ -42,6 +45,8 @@ export class World {
     this.message = null;
     this.messageT = 0;
     this.landVerdict = null;
+    this.weather = makeWeather(this.seed, this.missionIndex);
+    this.stats = newStats();
     this.resetRun(true);
   }
 
@@ -83,12 +88,20 @@ export class World {
     if (this.screen !== SCREENS.PLAY) return;
     this.clock += dt;
     const ev = planeStep(this.plane, elevator, dt, this);
+    // Wind nudges the airframe only while airborne; stats mirror the sortie.
+    this.weather.update(dt);
+    this.weather.apply(this.plane, dt);
+    this.stats.recordG(this.plane.gForce);
+    if (this.plane.gForce > 3) this.stats.recordOverload(dt);
+    this.stats.recordClimbRate(this.plane.vy);
+    this.stats.recordDistance(this.plane.vx * dt);
     if (ev.stallWarn && !auto) audio.sfx.stall();
     if (ev.crash) {
       this.crash();
       return;
     }
     if (ev.touchdown) {
+      this.stats.recordTouch(Math.abs(this.plane.vy), Math.abs(this.plane.vx));
       audio.sfx.touchdown(ev.touchdown === 2);
       this.flash(ev.touchdown === 2 ? 'HARD CONTACT' : 'WHEELS DOWN');
     }
@@ -114,6 +127,7 @@ export class World {
     // Landed and stopped: wrap up the sortie with a verdict.
     if (this.plane.onGround && Math.abs(this.plane.vx) < 2.2 && this.plane.groundedTime > 1.6) {
       const strip = runwayAt(this.plane.x);
+      this.stats.recordTouch(Math.abs(this.plane.vy), Math.abs(this.plane.vx));
       this.landVerdict = landingVerdict(this.plane, strip !== null && this.plane.x >= strip.start && this.plane.x <= strip.end);
       this.screen = SCREENS.LANDED;
       this.score += this.landVerdict.ok ? Math.round(400 - this.plane.damage * 3) : 0;
@@ -183,6 +197,8 @@ export class World {
 
   beginSortie(index) {
     this.missionIndex = index;
+    this.weather = makeWeather(this.seed, index);
+    this.stats = newStats();
     this.resetRun(false);
     this.screen = SCREENS.PLAY;
     this._lastProgress = undefined;
@@ -211,7 +227,8 @@ export class World {
     this.view.lead = 130;
     this.view.missionProgress = this.missionProgressView();
     this.view.cameraLabel = this.cockpit ? 'CAM COCKPIT [C] to switch' : 'CAM CHASE [C] to switch';
-    this.view.windLabel = this.windLabel;
+    this.view.windLabel = this.weather.label();
+    this.view.hint = currentHint(this);
     render(ctx, this.cam, this);
     // HUD lives on every in-flight and verdict screen, but never on the menus.
     if (this.screen === SCREENS.PLAY || this.screen === SCREENS.CRASHED || this.screen === SCREENS.LANDED) {
@@ -306,6 +323,13 @@ export class World {
     ctx.fillStyle = '#ffb54d';
     ctx.font = '13px ui-monospace, monospace';
     ctx.fillText('ENTER — back to the flight office', v.width / 2, v.height * 0.58);
+    // Per-sortie telemetry, stacked under the verdict copy.
+    ctx.font = '12px ui-monospace, monospace';
+    ctx.fillStyle = 'rgba(242,233,216,0.8)';
+    const lines = this.stats ? this.stats.summary().lines : [];
+    lines.forEach((line, i) => {
+      ctx.fillText(line, v.width / 2, v.height * 0.62 + i * 16);
+    });
   }
 
   // Post-flight verdict after the airframe is written off.
