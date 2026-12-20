@@ -1,16 +1,45 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <title>Kestrel Sorties</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kestrel Sorties — bush flying at golden hour</title>
+  <meta name="description" content="A canvas bush-flying game: thread three golden-hour valleys, drop crates, thread rings and grease the touchdown." />
   <style>
-    html, body { margin: 0; padding: 0; height: 100%; background: #14121c; overflow: hidden; }
-    body { display: flex; align-items: center; justify-content: center; }
-    canvas { image-rendering: auto; box-shadow: 0 0 60px rgba(255, 154, 60, 0.12); }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #14121c;
+      overflow: hidden;
+    }
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    canvas {
+      box-shadow: 0 0 60px rgba(255, 154, 60, 0.12);
+    }
+    #boot {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      background: #14121c;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font: 13px ui-monospace, monospace;
+      color: #ffb54d;
+      pointer-events: none;
+    }
   </style>
+  <script type="module">
+    window.addEventListener('load', () => document.getElementById('boot').remove());
+  </script>
 </head>
 <body>
+  <noscript><div style="color:#ffb54d;font:13px ui-monospace,monospace">Kestrel Sorties needs JavaScript to fly — please enable it.</div></noscript>
+  <div id="boot">spooling the engine…</div>
   <canvas id="game" width="1280" height="720"></canvas>
   <script type="module" src="src/main.js"></script>
 </body>

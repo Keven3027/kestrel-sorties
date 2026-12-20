@@ -25,6 +25,7 @@ import { keys } from './input.js';
 import { makeWeather } from './weather.js';
 import { newStats } from './stats.js';
 import { currentHint } from './tutorial.js';
+import { drawCredits } from './credits.js';
 
 const MISSION_COUNT = 3;
 
@@ -38,6 +39,7 @@ export class World {
     this.score = 0;
     this.briefIndex = 0;
     this.cockpit = false;
+    this.creditsShown = false;
     this.windLabel = 'CALM';
     this.throttleHand = 0;
     this.braking = false;
@@ -164,6 +166,7 @@ export class World {
   }
 
   handleTitle() {
+    if (keys.tapped('camera')) this.creditsShown = !this.creditsShown;
     if (keys.tapped('enter')) {
       this.screen = SCREENS.BRIEFING;
       audio.resume();
@@ -278,7 +281,8 @@ export class World {
     ctx.fillText('ENTER — to the flight office', v.width / 2, v.height * 0.62);
     ctx.fillStyle = 'rgba(242,233,216,0.7)';
     ctx.font = '12px ui-monospace, monospace';
-    ctx.fillText('← → pitch    ↑ ↓ throttle    SPACE brakes    C camera    M sound', v.width / 2, v.height * 0.70);
+    ctx.fillText('← → pitch    ↑ ↓ throttle    SPACE brakes    C camera    M sound    C — credits', v.width / 2, v.height * 0.70);
+    if (this.creditsShown) drawCredits(ctx, v.width, v.height, this.clock);
   }
 
   // The flight office: pick a sortie, see the airframe state carried over.
